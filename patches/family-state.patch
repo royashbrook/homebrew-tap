@@ -1,0 +1,41 @@
+diff --git a/internal/cli/cli.go b/internal/cli/cli.go
+index 7ca4f3b..5620471 100644
+--- a/internal/cli/cli.go
++++ b/internal/cli/cli.go
+@@ -119,9 +119,9 @@ type options struct {
+ func defaultState() string {
+ 	home, e := os.UserHomeDir()
+ 	if e != nil {
+-		return ".hilltop"
++		return ".hilltop-family"
+ 	}
+-	return filepath.Join(home, ".local", "state", "hilltop")
++	return filepath.Join(home, ".local", "state", "hilltop-family")
+ }
+ func emit(w io.Writer, value any, machine bool) error {
+ 	enc := json.NewEncoder(w)
+diff --git a/mac/Sources/HilltopCore/Launch.swift b/mac/Sources/HilltopCore/Launch.swift
+index 9d9e856..5996369 100644
+--- a/mac/Sources/HilltopCore/Launch.swift
++++ b/mac/Sources/HilltopCore/Launch.swift
+@@ -65,6 +65,6 @@ public struct LaunchOptions: Equatable, Sendable {
+     /// Where drafts and view preferences live. Separate from the service's own files.
+     public func uiStateDirectory(applicationSupport: URL) -> URL {
+         if let state { return state.appendingPathComponent("mac-app", isDirectory: true) }
+-        return applicationSupport.appendingPathComponent("Hilltop", isDirectory: true)
++        return applicationSupport.appendingPathComponent("Hilltop Family", isDirectory: true)
+     }
+ }
+diff --git a/mac/Tests/HilltopCoreTests/CoreTests.swift b/mac/Tests/HilltopCoreTests/CoreTests.swift
+index aa87020..8072e01 100644
+--- a/mac/Tests/HilltopCoreTests/CoreTests.swift
++++ b/mac/Tests/HilltopCoreTests/CoreTests.swift
+@@ -118,7 +118,7 @@ final class LaunchOptionsTests: XCTestCase {
+ 
+     func testUIStateFollowsStateDirectory() {
+         let support = URL(fileURLWithPath: "/Users/x/Library/Application Support")
+-        XCTAssertEqual(LaunchOptions().uiStateDirectory(applicationSupport: support).lastPathComponent, "Hilltop")
++        XCTAssertEqual(LaunchOptions().uiStateDirectory(applicationSupport: support).lastPathComponent, "Hilltop Family")
+         XCTAssertEqual(LaunchOptions(state: URL(fileURLWithPath: "/tmp/s")).uiStateDirectory(applicationSupport: support).path,
+                        "/tmp/s/mac-app")
+     }

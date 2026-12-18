@@ -1,0 +1,37 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: shell syntax
+        run: bash -n scripts/build.sh && bash -n scripts/release.sh && bash -n scripts/release-test.sh
+      - name: release script, against a stub
+        run: scripts/release-test.sh
+      - name: cask style, on the template filled with a dummy digest
+        run: |
+          mkdir -p "$RUNNER_TEMP/Casks"
+          sed -e 's/@VERSION@/0.0.0,0/' -e "s/@SHA256@/$(printf '0%.0s' {1..64})/" cask.rb.tmpl > "$RUNNER_TEMP/Casks/hilltop-family.rb"
+          brew style "$RUNNER_TEMP/Casks/hilltop-family.rb"
+      - name: upstream tests, then the app build (ad hoc signature)
+        run: scripts/build.sh
+      - name: the built app
+        run: |
+          app="dist/Hilltop Family.app"
+          codesign --verify --deep --strict "$app"
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = com.royashbrook.hilltop-family
+          test "$(plutil -extract HilltopUpdatesEnabled raw "$app/Contents/Info.plist")" = false
+          "$app/Contents/Helpers/hilltop" --help >/dev/null
+          cat dist/build.json
