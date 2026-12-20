@@ -1,11 +1,11 @@
 #!/bin/bash
-# build Hilltop Family from the pinned upstream source, plus the small patches in patches/.
+# build Hilltop Family from the pinned commit of my hilltop fork.
 #
 #   scripts/build.sh            test, build, ad hoc signature. what ci runs.
 #   SIGN_IDENTITY=... NOTARY_PROFILE=... scripts/build.sh
 #                               the same, then Developer ID signature, notarization and staple.
 #
-# steps: fetch the pinned commit, apply patches/, run upstream's go tests and vet, let upstream's own
+# steps: fetch the pinned commit, run its go tests and vet, let upstream's own
 # mac-package.sh build and check the app, swap in a helper built with our mailbox address,
 # set our bundle id and name, sign, zip. output lands in dist/.
 set -euo pipefail
@@ -16,24 +16,19 @@ work="$root/.work"; src="$work/src"; out="$root/dist"
 rm -rf "$out"; mkdir -p "$work" "$out"
 
 # 1. the pinned source, verified by commit
-if [[ ! -d "$src/.git" ]]; then
-    git clone -q --depth 1 --branch "$UPSTREAM_TAG" "$UPSTREAM_REPO" "$src"
+[[ -d "$src/.git" ]] || git init -q "$src"
+if [[ "$(git -C "$src" rev-parse -q --verify HEAD 2>/dev/null)" != "$UPSTREAM_COMMIT" ]]; then
+    git -C "$src" fetch -q --depth 1 "$UPSTREAM_REPO" "$UPSTREAM_COMMIT"
+    git -C "$src" checkout -q -f --detach FETCH_HEAD
 fi
-[[ "$(git -C "$src" rev-parse HEAD)" == "$UPSTREAM_COMMIT" ]] || fail "upstream is not the pinned commit"
-# every build starts from the bare commit: no leftover patch, no stale build products
+[[ "$(git -C "$src" rev-parse HEAD)" == "$UPSTREAM_COMMIT" ]] || fail "source is not the pinned commit"
+# every build starts from the bare commit: no leftover edit, no stale build products
 git -C "$src" checkout -q . && git -C "$src" clean -ffdxq   # -ff: swift's build folder holds nested checkouts
-[[ -z "$(git -C "$src" status --porcelain --ignored)" ]] || fail "upstream checkout is not clean"
+[[ -z "$(git -C "$src" status --porcelain --ignored)" ]] || fail "source checkout is not clean"
 version=$(source "$src/packaging/macos/version.env"; echo "$HILLTOP_VERSION")
-[[ "v$version" == "$UPSTREAM_TAG" ]] || fail "upstream version $version does not match $UPSTREAM_TAG"
+[[ "v$version" == "$UPSTREAM_TAG" ]] || fail "source version $version does not match $UPSTREAM_TAG"
 
-# 2. our patches. each one is small and named for what it does. the checkout is restored on exit.
-trap 'git -C "$src" checkout -q . 2>/dev/null' EXIT
-for p in "$root"/patches/*.patch; do
-    git -C "$src" apply --check "$p" || fail "$(basename "$p") no longer applies to the pinned commit"
-    git -C "$src" apply "$p"
-done
-
-# 3. upstream's own checks, on the patched source
+# 3. the source's own checks
 (cd "$src" && go vet -p 2 ./... && go test -p 2 ./...)
 # and upstream's launch option tests, which pin the default drafts folder and an explicit --state
 (cd "$src" && swift test --package-path mac --disable-keychain --disable-netrc -j 2 --filter LaunchOptionsTests)
@@ -56,7 +51,7 @@ HOME="$probe" "$work/hilltop" --json init --owner probe --agent probe >/dev/null
 HOME="$probe" "$work/hilltop" --state "$probe/explicit" --json init --owner probe --agent probe >/dev/null
 [[ -f "$probe/explicit/state.json" ]] || fail "helper ignored an explicit --state"
 rm -rf "$probe"
-# the app's drafts folder is pinned by the swift test in step 3, on this same patched tree
+# the app's drafts folder is pinned by the swift test in step 3, on this same tree
 
 # 5. our app: upstream's bundle, our helper, our id and name
 app="$out/$APP_NAME.app"
