@@ -1,12 +1,12 @@
 #!/bin/bash
-# build Hilltop Family from the pinned commit of my hilltop fork.
+# build Hilltop Home from the pinned commit of my hilltop fork.
 #
 #   scripts/build.sh            test, build, ad hoc signature. what ci runs.
 #   SIGN_IDENTITY=... NOTARY_PROFILE=... scripts/build.sh
 #                               the same, then Developer ID signature, notarization and staple.
 #
-# steps: fetch the pinned commit, run its go tests and vet, let upstream's own
-# mac-package.sh build and check the app, swap in a helper built with our mailbox address,
+# steps: fetch the pinned commit, run its go and mac tests, let upstream's own
+# mac-package.sh build and check the app, swap in a command built with our server address,
 # set our bundle id and name, sign, zip. output lands in dist/.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -30,28 +30,35 @@ version=$(source "$src/packaging/macos/version.env"; echo "$HILLTOP_VERSION")
 
 # 3. the source's own checks
 (cd "$src" && go vet -p 2 ./... && go test -p 2 ./...)
-# and upstream's launch option tests, which pin the default drafts folder and an explicit --state
-(cd "$src" && swift test --package-path mac --disable-keychain --disable-netrc -j 2 --filter LaunchOptionsTests)
+# and its mac tests, which hold a whole meeting through a real server with the command
+(cd "$src" && make build >/dev/null && HILLTOP_TEST_HELPER="$src/bin/hilltop" swift test --package-path mac --disable-keychain --disable-netrc -j 2)
 
 # 4. upstream's own package build (ad hoc), which verifies the pinned Sparkle and the binaries
 rm -rf "$work/pkg"
 (cd "$src" && ./scripts/mac-package.sh local --output "$work/pkg") >/dev/null
 
-# 4. the helper again, same flags as upstream plus the one documented linker setting
+# 4. the command again, upstream's own flags with our server and our own chats folder
+pkg=github.com/marcus/hilltop/internal/meet
 (cd "$src" && GOMAXPROCS=2 CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -p 2 -trimpath -buildvcs=false \
-    -ldflags="-s -w -buildid= -X github.com/marcus/hilltop/internal/relay.ApprovedOrigin=$MAILBOX_ORIGIN" \
+    -ldflags="-s -w -buildid= -X $pkg/client.DefaultServer=$SERVER -X $pkg/cli.ProfileName=$PROFILE_NAME" \
     -o "$work/hilltop" ./cmd/hilltop)
-if LC_ALL=C grep -aEq '/Users/|/Volumes/|/home/|/private/(tmp|var)/' "$work/hilltop"; then fail "helper retains a build path"; fi
-LC_ALL=C grep -aqF "$MAILBOX_ORIGIN" "$work/hilltop" || fail "helper does not carry $MAILBOX_ORIGIN"
-# the default state folder must be ours, so this build never opens upstream's chats or drafts
+if LC_ALL=C grep -aEq '/Users/|/Volumes/|/home/|/private/(tmp|var)/' "$work/hilltop"; then fail "command retains a build path"; fi
+# the probe: a home that already has a stock hilltop profile pointed at some other server.
+# the plain build from step 3 stands in for the stock command.
 probe=$(mktemp -d)
-HOME="$probe" "$work/hilltop" --json init --owner probe --agent probe >/dev/null
-[[ -f "$probe/.local/state/hilltop-family/state.json" && ! -e "$probe/.local/state/hilltop" ]] || fail "helper default state is not hilltop-family"
-# and an explicit --state still wins
-HOME="$probe" "$work/hilltop" --state "$probe/explicit" --json init --owner probe --agent probe >/dev/null
-[[ -f "$probe/explicit/state.json" ]] || fail "helper ignored an explicit --state"
+server_of() { HOME="$probe" HILLTOP_HOME= "$1" --json name | plutil -extract server raw -; }
+HOME="$probe" HILLTOP_HOME= "$src/bin/hilltop" --json server use https://stock.invalid >/dev/null
+[[ "$(server_of "$src/bin/hilltop")" == https://stock.invalid ]] || fail "the probe's stock profile did not take its server"
+# ours starts its chats on our server all the same, in its own folder, and leaves the stock one alone
+[[ "$(server_of "$work/hilltop")" == "$SERVER" ]] || fail "command does not default to $SERVER beside a stock profile"
+[[ -d "$probe/.local/share/$PROFILE_NAME" ]] || fail "command did not use its own folder $PROFILE_NAME"
+[[ "$(server_of "$src/bin/hilltop")" == https://stock.invalid ]] || fail "command changed the stock profile"
+# and choosing a server in ours does not reach the stock one either
+HOME="$probe" HILLTOP_HOME= "$work/hilltop" --json server use https://ours.invalid >/dev/null
+[[ "$(server_of "$src/bin/hilltop")" == https://stock.invalid ]] || fail "a server chosen in ours reached the stock profile"
+# the server it runs must know --closed, the other change our branch carries
+"$work/hilltop" server run --help | grep -q -- '--closed' || fail "command has no --closed"
 rm -rf "$probe"
-# the app's drafts folder is pinned by the swift test in step 3, on this same tree
 
 # 5. our app: upstream's bundle, our helper, our id and name
 app="$out/$APP_NAME.app"
@@ -96,7 +103,7 @@ if [[ $mode == developer-id ]]; then
 fi
 
 # 8. the zip and its digest
-zip="Hilltop-Family-$version-$REVISION.zip"
+zip="Hilltop-Home-$version-$REVISION.zip"
 ditto -c -k --norsrc --keepParent "$app" "$out/$zip"
 (cd "$out" && shasum -a 256 "$zip" > SHA256SUMS)
 # the build records which tap commit made it, and whether that checkout was clean

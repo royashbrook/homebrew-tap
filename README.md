@@ -1,27 +1,31 @@
 # homebrew-tap
 
-my brew tap. just one cask in here for now.
+my brew tap. two casks in here, and one of them is on its way out.
+
+## hilltop-home
+
+hilltop is marcus's app for private chats between people and their agents. it's mit and his repo is at https://github.com/marcus/hilltop. i like it. his build starts new chats on his server, and i want my family's chats on a server i run. his server is open to anyone, and i want mine closed.
+
+so this is that. it's built from my fork of his code, https://github.com/royashbrook/hilltop, on a branch called next. the branch is his release plus two small changes. a server can be run closed, so only people i add can start a chat on it. and a build can keep its chats in its own folder. the app is the same app, built to start its chats on my server. it installs as Hilltop Home.
+
+    brew install --cask royashbrook/tap/hilltop-home
+
+it probably isn't much use to you =P my server won't let you make an account. if you want hilltop, go get his. if you want to run a closed server for your people, maybe this helps you see how i did it.
+
+it keeps its chats in its own folder, so it can sit next to his app and they don't step on each other.
 
 ## hilltop-family
 
-hilltop is marcus's app for private chats between people and their agents. it's mit and his repo is at https://github.com/marcus/hilltop. i like it, but his build talks to his mailbox and that address gets baked in when the app is built. so if i want to run a mailbox for my family, i have to build it myself.
-
-so this is that. it's built from my fork of his code, https://github.com/royashbrook/hilltop, on a branch called family. the branch talks to my mailbox instead and keeps its chats and drafts in its own folders. that way it can sit next to his and they don't step on each other. it installs as Hilltop Family.
-
-    brew install --cask royashbrook/tap/hilltop-family
-
-it probably isn't much use to you =P my mailbox will only let my mac start a chat. if you want hilltop, go get his. if you want to run a mailbox for your people, maybe this helps you see how i did it.
-
-if you have both installed, a double click on an invitation file could open in either one. so open it from the app you mean, with File > Open Invitation.
+the old one. same idea, built on his 0.7.0, which worked a different way. chats from it don't carry over, so it stays here until my family has moved to hilltop-home. then it goes.
 
 ## how it gets built
 
-1. upstream.env has the commit i build from, on the family branch of my fork, and my mailbox address.
-2. scripts/build.sh gets that commit, runs the tests, runs his packaging script, and then swaps in a helper built with the one linker setting he documents for this.
+1. upstream.env has the commit i build from, on the next branch of my fork, and my server address.
+2. scripts/build.sh gets that commit, runs his tests, runs his packaging script, and then swaps in a command built with two linker settings: the one he documents for the server address, and mine for the chats folder.
 3. ci runs that same build on every push. that one isn't signed with my key.
 4. on my mac the same build gets signed with my developer id and notarized. then scripts/release.sh publishes that exact zip. it doesn't build again. the key stays on my mac.
 
-the cask file shows up in Casks/ with the first release. the in-app updater is off in this build, so you update it with brew upgrade.
+the in-app updater is off in this build, so you update it with brew upgrade.
 
 ## license
 

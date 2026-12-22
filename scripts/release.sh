@@ -17,7 +17,7 @@ root=$(cd "$(dirname "$0")/.." && pwd -P)
 cd "$root"
 source upstream.env
 fail() { echo "release: $*" >&2; exit 2; }
-cask=Casks/hilltop-family.rb
+cask=Casks/hilltop-home.rb
 [[ "$(git rev-parse --abbrev-ref HEAD)" == main ]] || fail "release from main"
 [[ -z "$(git status --porcelain)" ]] || fail "checkout is not clean"
 [[ -f dist/build.json ]] || fail "no build in dist/. run scripts/build.sh with SIGN_IDENTITY and NOTARY_PROFILE"
@@ -25,7 +25,7 @@ cask=Casks/hilltop-family.rb
 # 1. the build in dist/ and what it was built from
 b() { jq -r ".$1" dist/build.json; }
 version=$(b version); sha=$(b sha256); zip=$(b archive); built=$(b tap)
-tag="hilltop-family-$version-$REVISION"
+tag="hilltop-home-$version-$REVISION"
 [[ "$(b signing)" == developer-id ]] || fail "build is not Developer ID signed"
 [[ "$(b revision)" == "$REVISION" ]] || fail "build revision is not $REVISION"
 [[ "$(b clean)" == true ]] || fail "build came from a dirty checkout"
@@ -57,8 +57,8 @@ fi
 
 # 3. the release and its zip. an asset that is already there is never replaced.
 if ! gh release view "$tag" >/dev/null 2>&1; then
-    gh release create "$tag" --verify-tag --title "Hilltop Family $version ($REVISION)" \
-        --notes "Hilltop $version from the family branch of https://github.com/royashbrook/hilltop at $UPSTREAM_COMMIT, a fork of https://github.com/marcus/hilltop, with the mailbox address set at build time. Signed and notarized."
+    gh release create "$tag" --verify-tag --title "Hilltop Home $version ($REVISION)" \
+        --notes "Hilltop $version from the next branch of https://github.com/royashbrook/hilltop at $UPSTREAM_COMMIT, a fork of https://github.com/marcus/hilltop, with the server address set at build time. Signed and notarized."
 fi
 have=$(gh release view "$tag" --json assets --jq '.assets[].name')
 for f in "$zip" SHA256SUMS; do
@@ -74,7 +74,7 @@ mkdir -p Casks
 sed -e "s/@VERSION@/$version,$REVISION/" -e "s/@SHA256@/$sha/" cask.rb.tmpl > "$cask"
 if [[ -n "$(git status --porcelain "$cask")" ]]; then
     git add "$cask"
-    git commit -q -m "hilltop-family $version,$REVISION"
+    git commit -q -m "hilltop-home $version,$REVISION"
 fi
 git push -q origin main
 echo "released $tag: zip $sha, cask at $(git rev-parse HEAD)"
