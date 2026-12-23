@@ -50,16 +50,19 @@ git remote add origin "$t/origin.git"; git push -q origin main
 base=$(git rev-parse HEAD)
 source upstream.env
 
+# the version under test is the one upstream.env pins
+ver=${UPSTREAM_TAG#v}
+
 mkdist() { # a fake tested build of commit $1 whose zip holds the text $2
   rm -rf dist; mkdir dist
-  printf '%s' "$2" > "dist/Hilltop-Home-0.15.5-$REVISION.zip"
-  sha=$(shasum -a 256 "dist/Hilltop-Home-0.15.5-$REVISION.zip" | cut -d' ' -f1)
-  (cd dist && shasum -a 256 "Hilltop-Home-0.15.5-$REVISION.zip" > SHA256SUMS)
-  printf '{"version":"0.15.5","revision":"%s","signing":"developer-id","archive":"Hilltop-Home-0.15.5-%s.zip","sha256":"%s","upstream":"%s","tap":"%s","clean":true}\n' \
-    "$REVISION" "$REVISION" "$sha" "$UPSTREAM_COMMIT" "$1" > dist/build.json
+  printf '%s' "$2" > "dist/Hilltop-Home-$ver-$REVISION.zip"
+  sha=$(shasum -a 256 "dist/Hilltop-Home-$ver-$REVISION.zip" | cut -d' ' -f1)
+  (cd dist && shasum -a 256 "Hilltop-Home-$ver-$REVISION.zip" > SHA256SUMS)
+  printf '{"version":"%s","revision":"%s","signing":"developer-id","archive":"Hilltop-Home-%s-%s.zip","sha256":"%s","upstream":"%s","tap":"%s","clean":true}\n' \
+    "$ver" "$REVISION" "$ver" "$REVISION" "$sha" "$UPSTREAM_COMMIT" "$1" > dist/build.json
 }
 rel() { PATH="$t/bin:$PATH" GH_STORE="$t/store" GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t scripts/release.sh >"$t/out" 2>&1; }
-tag="hilltop-home-0.15.5-$REVISION"
+tag="hilltop-home-$ver-$REVISION"
 origin_main() { git ls-remote origin refs/heads/main | cut -f1; }
 origin_tag() { git ls-remote origin "refs/tags/$tag" | cut -f1; }
 
@@ -77,8 +80,8 @@ FAIL_AT=upload rel; code=$?
 
 rel; code=$?
 [ "$code" = 0 ] && ok "a rerun finishes the release" || { bad "a rerun finishes the release"; sed 's/^/  /' "$t/out"; }
-[ "$(cat "$t/store/$tag/Hilltop-Home-0.15.5-$REVISION.zip")" = "tested bytes" ] && ok "the release holds the tested zip" || bad "release zip differs"
-grep -q "sha256 \"$sha\"" Casks/hilltop-home.rb && grep -q "version \"0.15.5,$REVISION\"" Casks/hilltop-home.rb && ok "the cask carries that digest and version" || bad "cask content"
+[ "$(cat "$t/store/$tag/Hilltop-Home-$ver-$REVISION.zip")" = "tested bytes" ] && ok "the release holds the tested zip" || bad "release zip differs"
+grep -q "sha256 \"$sha\"" Casks/hilltop-home.rb && grep -q "version \"$ver,$REVISION\"" Casks/hilltop-home.rb && ok "the cask carries that digest and version" || bad "cask content"
 [ "$(origin_main)" = "$(git rev-parse HEAD)" ] && [ "$(git rev-parse HEAD~1)" = "$base" ] && ok "main moved by the one cask commit" || bad "main after release"
 [ "$(origin_tag)" = "$base" ] && ok "the tag still names the built commit, not the cask commit" || bad "tag moved"
 
@@ -89,13 +92,13 @@ rel; code=$?
 # different bytes under the same revision must never replace the published asset
 mkdist "$base" "other bytes"
 rel; code=$?
-[ "$code" != 0 ] && [ "$(cat "$t/store/$tag/Hilltop-Home-0.15.5-$REVISION.zip")" = "tested bytes" ] && ok "a different zip cannot replace the published one" || bad "published asset was replaced"
+[ "$code" != 0 ] && [ "$(cat "$t/store/$tag/Hilltop-Home-$ver-$REVISION.zip")" = "tested bytes" ] && ok "a different zip cannot replace the published one" || bad "published asset was replaced"
 [ "$(origin_main)" = "$after" ] && ok "and main stays put" || bad "main moved on the refused zip"
 
 # refusals
 mkdist "0000000000000000000000000000000000000000" "tested bytes"
 rel; [ $? != 0 ] && ok "a build from another commit is refused" || bad "foreign build accepted"
-mkdist "$base" "tested bytes"; echo x >> dist/Hilltop-Home-0.15.5-$REVISION.zip
+mkdist "$base" "tested bytes"; echo x >> dist/Hilltop-Home-$ver-$REVISION.zip
 rel; [ $? != 0 ] && ok "a zip that no longer matches its digest is refused" || bad "tampered zip accepted"
 
 [ "$fails" = 0 ] && echo "release ok ($mode)" || { echo "$fails failed ($mode)"; exit 1; }
