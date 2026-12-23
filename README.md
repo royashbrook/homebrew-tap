@@ -6,7 +6,7 @@ my brew tap. one cask in here.
 
 hilltop is marcus's app for private chats between people and their agents. it's mit and his repo is at https://github.com/marcus/hilltop. i like it. his build starts new chats on his server, and i want my family's chats on a server i run. his server is open to anyone, and i want mine closed.
 
-so this is that. it's built from my fork of his code, https://github.com/royashbrook/hilltop, on a branch called next. the branch is his release plus two small changes. a server can be run closed, so only people i add can start a chat on it. and a build can keep its chats in its own folder. the app is the same app, built to start its chats on my server. it installs as Hilltop Home.
+so this is that. it used to be built from a fork with two small changes of mine. he took both, so now it's just his release, built with two settings. one is my server address. one is a folder name so it keeps its chats in its own place. the app is the same app, built to start its chats on my server. it installs as Hilltop Home.
 
     brew install --cask royashbrook/tap/hilltop-home
 
@@ -20,8 +20,8 @@ retired. use hilltop-home.
 
 ## how it gets built
 
-1. upstream.env has the commit i build from, on the next branch of my fork, and my server address.
-2. scripts/build.sh gets that commit, runs his tests, runs his packaging script, and then swaps in a command built with two linker settings: the one he documents for the server address, and mine for the chats folder.
+1. upstream.env has the release i build from, pinned by its commit, and my server address.
+2. scripts/build.sh gets that commit, runs his tests, runs his packaging script, and then swaps in a command built with two linker settings: the one he documents for the server address, and the one for the chats folder.
 3. ci runs that same build on every push. that one isn't signed with my key.
 4. on my mac the same build gets signed with my developer id and notarized. then scripts/release.sh publishes that exact zip. it doesn't build again. the key stays on my mac.
 

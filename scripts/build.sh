@@ -1,5 +1,5 @@
 #!/bin/bash
-# build Hilltop Home from the pinned commit of my hilltop fork.
+# build Hilltop Home from the pinned commit of marcus's hilltop.
 #
 #   scripts/build.sh            test, build, ad hoc signature. what ci runs.
 #   SIGN_IDENTITY=... NOTARY_PROFILE=... scripts/build.sh

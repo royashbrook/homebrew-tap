@@ -58,7 +58,7 @@ fi
 # 3. the release and its zip. an asset that is already there is never replaced.
 if ! gh release view "$tag" >/dev/null 2>&1; then
     gh release create "$tag" --verify-tag --title "Hilltop Home $version ($REVISION)" \
-        --notes "Hilltop $version from the next branch of https://github.com/royashbrook/hilltop at $UPSTREAM_COMMIT, a fork of https://github.com/marcus/hilltop, with the server address set at build time. Signed and notarized."
+        --notes "Hilltop $version from https://github.com/marcus/hilltop at $UPSTREAM_COMMIT, with the server address and the chats folder set at build time. Signed and notarized."
 fi
 have=$(gh release view "$tag" --json assets --jq '.assets[].name')
 for f in "$zip" SHA256SUMS; do
