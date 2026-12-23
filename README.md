@@ -1,6 +1,6 @@
 # homebrew-tap
 
-my brew tap. two casks in here, and one of them is on its way out.
+my brew tap. one cask in here.
 
 ## hilltop-home
 
@@ -16,7 +16,7 @@ it keeps its chats in its own folder, so it can sit next to his app and they don
 
 ## hilltop-family
 
-the old one. same idea, built on his 0.7.0, which worked a different way. chats from it don't carry over, so it stays here until my family has moved to hilltop-home. then it goes.
+retired. use hilltop-home.
 
 ## how it gets built
 
