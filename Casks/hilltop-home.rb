@@ -1,6 +1,6 @@
 cask "hilltop-home" do
-  version "0.15.5,1"
-  sha256 "f71fc4a3354a2d8bb1ec807fbd88be50123deb8780be0568da36551a92b0ee11"
+  version "0.15.8,1"
+  sha256 "4e51c88523306527ac80d20b3e31b6b5359e34ba15a1f2ce23dbe24abb7d3f36"
 
   url "https://github.com/royashbrook/homebrew-tap/releases/download/hilltop-home-#{version.csv.first}-#{version.csv.second}/Hilltop-Home-#{version.csv.first}-#{version.csv.second}.zip"
   name "Hilltop Home"
