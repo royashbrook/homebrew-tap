@@ -7,7 +7,7 @@
 #
 # steps: fetch the pinned commit, run its go and mac tests, let upstream's own
 # mac-package.sh build and check the app, swap in a command built with our server address,
-# set our bundle id and name, sign, zip. output lands in dist/.
+# set our bundle id and name on the app and on its share extension, sign, zip. output lands in dist/.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 source "$root/upstream.env"
@@ -60,7 +60,7 @@ HOME="$probe" HILLTOP_HOME= "$work/hilltop" --json server use https://ours.inval
 "$work/hilltop" server run --help | grep -q -- '--closed' || fail "command has no --closed"
 rm -rf "$probe"
 
-# 5. our app: upstream's bundle, our helper, our id and name
+# 5. our app: upstream's bundle, our helper, our id, name and chats folder
 app="$out/$APP_NAME.app"
 ditto "$work/pkg/Hilltop.app" "$app"
 install -m 755 "$work/hilltop" "$app/Contents/Helpers/hilltop"
@@ -70,6 +70,23 @@ plutil -replace CFBundleIdentifier -string "$BUNDLE_ID" "$plist"
 plutil -replace CFBundleName -string "$APP_NAME" "$plist"
 plutil -replace CFBundleDisplayName -string "$APP_NAME" "$plist"
 plutil -replace CFBundleVersion -string "$(plutil -extract CFBundleVersion raw "$plist").$REVISION" "$plist"
+plutil -replace CFBundleURLTypes.0.CFBundleURLName -string "$BUNDLE_ID.open" "$plist"
+# the share extension the same way: our id under the app's, our name, the app's build number. it
+# reads its chats folder from its own Info.plist, and its sandbox opens that one folder, so both
+# get ours. the entitlements are the ones upstream signed it with, changed in that one place.
+share="$app/Contents/PlugIns/HilltopShare.appex"; splist="$share/Contents/Info.plist"; rights="$work/share.entitlements"
+folder='com\.apple\.security\.temporary-exception\.files\.home-relative-path\.read-write'
+[[ -d "$share" ]] || fail "upstream's bundle has no share extension"
+codesign -d --entitlements - --xml "$share" 2>/dev/null > "$rights"
+[[ "$(plutil -extract "$folder.0" raw "$rights")" == "/$(plutil -extract HilltopProfile raw "$splist")/" ]] || fail "the share extension is not the one this script knows"
+plutil -replace CFBundleIdentifier -string "$BUNDLE_ID.share" "$splist"
+plutil -replace CFBundleName -string "$APP_NAME" "$splist"
+plutil -replace CFBundleDisplayName -string "$APP_NAME" "$splist"
+plutil -replace CFBundleVersion -string "$(plutil -extract CFBundleVersion raw "$plist")" "$splist"
+plutil -replace HilltopProfile -string ".local/share/$PROFILE_NAME" "$splist"
+plutil -replace "$folder" -json "[\"/.local/share/$PROFILE_NAME/\"]" "$rights"
+# nothing may still carry the stock id
+if cat "$plist" "$splist" "$rights" | grep 'com\.opentangle' >&2; then fail "the stock id is still in the app"; fi
 # in-app updates stay off. this build updates through brew.
 [[ "$(plutil -extract HilltopUpdatesEnabled raw "$plist")" == false ]] || fail "in-app updates must be off"
 cp "$src/LICENSE" "$app/Contents/Resources/Hilltop-LICENSE"
@@ -89,6 +106,7 @@ while IFS= read -r -d '' d; do codesign "${sign[@]}" "$d"; done \
     < <(find "$c/Frameworks" -depth -type d \( -name '*.xpc' -o -name '*.app' -o -name '*.framework' \) -print0)
 codesign "${sign[@]}" "$c/MacOS/HilltopUpdate"
 codesign "${sign[@]}" --identifier "$BUNDLE_ID.helper" "$c/Helpers/hilltop"
+codesign "${sign[@]}" --entitlements "$rights" "$share"
 codesign "${sign[@]}" "$app"
 codesign --verify --deep --strict "$app"
 

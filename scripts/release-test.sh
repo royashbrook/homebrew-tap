@@ -4,14 +4,77 @@
 #
 # it runs twice: "fresh" with no cask in the repo (before the first release) and "seeded" with
 # an older cask already committed (every release after that).
+#
+# "app" checks something else: the zip a build left in dist/, unpacked. is every bundle in it ours,
+# by id, by name and by the folder it keeps chats in. it runs after the other two when dist/ holds
+# a build, and alone as `release-test.sh app` after a build, which is how ci runs it.
 set -uo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd -P)
-if [ $# = 0 ]; then "$0" fresh && "$0" seeded; exit $?; fi
+if [ $# = 0 ]; then
+  "$0" fresh && "$0" seeded || exit 1
+  [ -f "$here/dist/build.json" ] || exit 0
+  "$0" app; exit $?
+fi
 mode=$1
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
 fails=0
 ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fails=$((fails + 1)); }
+
+if [ "$mode" = app ]; then
+  source "$here/upstream.env"
+  zip="$here/dist/Hilltop-Home-${UPSTREAM_TAG#v}-$REVISION.zip"
+  [ -f "$zip" ] || { echo "no build of ${UPSTREAM_TAG#v}-$REVISION in dist/. run scripts/build.sh"; exit 1; }
+  ditto -x -k "$zip" "$t/app"
+  app="$t/app/$APP_NAME.app"; c="$app/Contents"; share="$c/PlugIns/HilltopShare.appex"
+  info() { plutil -extract "$2" raw "$1/Contents/Info.plist" 2>/dev/null; }
+  signed_as() { codesign -dv "$1" 2>&1 | sed -n 's/^Identifier=//p'; }
+  rights() { codesign -d --entitlements - --xml "$1" 2>/dev/null; }
+  right() { rights "$share" | plutil -extract "$1" raw - 2>/dev/null; }
+  folder='com\.apple\.security\.temporary-exception\.files\.home-relative-path\.read-write'
+
+  [ "$(info "$app" CFBundleIdentifier)" = "$BUNDLE_ID" ] && ok "the app's id is $BUNDLE_ID" || bad "the app's id is $(info "$app" CFBundleIdentifier)"
+  [ -d "$share" ] && ok "the app has the share extension" || bad "the app has no share extension"
+
+  # ours by id and by name. an extension's id has to start with its app's.
+  [ "$(info "$share" CFBundleIdentifier)" = "$BUNDLE_ID.share" ] && ok "the extension's id is $BUNDLE_ID.share" || bad "the extension's id is $(info "$share" CFBundleIdentifier)"
+  [ "$(signed_as "$share")" = "$BUNDLE_ID.share" ] && ok "and it is signed under that id" || bad "the extension is signed as $(signed_as "$share")"
+  [ "$(info "$share" CFBundleName)" = "$APP_NAME" ] && [ "$(info "$share" CFBundleDisplayName)" = "$APP_NAME" ] && ok "the share menu calls it $APP_NAME" || bad "the share menu calls it $(info "$share" CFBundleDisplayName)"
+  [ "$(info "$share" CFBundleShortVersionString)" = "$(info "$app" CFBundleShortVersionString)" ] && [ "$(info "$share" CFBundleVersion)" = "$(info "$app" CFBundleVersion)" ] \
+    && ok "the extension has the app's version and build, $(info "$app" CFBundleShortVersionString) ($(info "$app" CFBundleVersion))" \
+    || bad "the extension is build $(info "$share" CFBundleVersion), the app is $(info "$app" CFBundleVersion)"
+
+  # nothing in the app still carries the stock id: no Info.plist, no signature, no entitlement
+  left=$(find "$app" -name Info.plist -print0 | while IFS= read -r -d '' f; do
+    case "$(plutil -convert xml1 -o - "$f")" in (*com.opentangle*) echo "${f#"$t"/app/}";; esac; done)
+  [ -z "$left" ] && ok "no Info.plist names com.opentangle" || bad "com.opentangle is still in: $(echo $left)"
+  left=$(find "$app" \( -name '*.app' -o -name '*.appex' -o -name '*.xpc' -o -name '*.framework' -o -path '*/Contents/MacOS/*' -o -path '*/Contents/Helpers/*' \) -print0 | while IFS= read -r -d '' f; do
+    case "$(signed_as "$f"; rights "$f")" in (*com.opentangle*) echo "${f#"$t"/app/}";; esac; done)
+  [ -z "$left" ] && ok "no signature or entitlement names com.opentangle" || bad "com.opentangle is still signed into: $(echo $left)"
+
+  # the sandbox lets the extension into one folder. it has to be ours and not the stock one.
+  [ "$(right 'com\.apple\.security\.app-sandbox')" = true ] && ok "the extension is sandboxed" || bad "the extension lost its sandbox"
+  [ "$(right "$folder")" = 1 ] && [ "$(right "$folder.0")" = "/.local/share/$PROFILE_NAME/" ] && ok "its sandbox opens ~/.local/share/$PROFILE_NAME and nothing else" || bad "its sandbox opens $(right "$folder.0")"
+  rights "$share" | grep -q '/\.local/share/hilltop/' && bad "its sandbox still opens the stock folder" || ok "its sandbox does not open the stock folder"
+
+  codesign --verify --strict "$share" 2>/dev/null && ok "the extension's signature holds" || bad "the extension's signature does not verify"
+  codesign --verify --deep --strict "$app" 2>/dev/null && ok "the whole app's signature holds" || bad "the app's signature does not verify"
+
+  # at run time the extension reads its folder from HilltopProfile in its own Info.plist, looks for
+  # hilltop.db there, and runs ../../Helpers/hilltop with --profile on it. so that key has to name
+  # the folder the app's command makes on its own, which a throwaway home shows.
+  [ "$(info "$share" HilltopProfile)" = ".local/share/$PROFILE_NAME" ] && ok "the extension looks in ~/.local/share/$PROFILE_NAME" || bad "the extension looks in ~/$(info "$share" HilltopProfile)"
+  helper="$share/../../Helpers/hilltop"
+  [ -x "$helper" ] && ok "the command it runs is the app's own" || bad "no command where the extension looks for it"
+  mkdir "$t/home"
+  HOME="$t/home" HILLTOP_HOME= "$helper" --json name >/dev/null 2>&1
+  [ -f "$t/home/$(info "$share" HilltopProfile)/hilltop.db" ] && ok "that is the folder the app's command keeps its chats in" || bad "the app's command keeps its chats somewhere else: $(ls "$t/home/.local/share" 2>/dev/null)"
+  [ "$(HOME="$t/home" HILLTOP_HOME= "$helper" --profile "$t/home/$(info "$share" HilltopProfile)" --json name 2>/dev/null | plutil -extract server raw - 2>/dev/null)" = "$SERVER" ] \
+    && ok "and the command, run the way the extension runs it, is on $SERVER" || bad "the command run with the extension's folder is not on $SERVER"
+
+  [ "$fails" = 0 ] && echo "release ok ($mode)" || { echo "$fails failed ($mode)"; exit 1; }
+  exit 0
+fi
 
 # a stub gh: releases are folders under $GH_STORE. FAIL_AT=create|upload|download exits 42 there.
 mkdir -p "$t/bin" "$t/store"

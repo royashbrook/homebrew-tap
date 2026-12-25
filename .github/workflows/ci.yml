@@ -35,4 +35,5 @@ jobs:
           test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = com.royashbrook.hilltop-home
           test "$(plutil -extract HilltopUpdatesEnabled raw "$app/Contents/Info.plist")" = false
           "$app/Contents/Helpers/hilltop" --help >/dev/null
+          scripts/release-test.sh app
           cat dist/build.json
