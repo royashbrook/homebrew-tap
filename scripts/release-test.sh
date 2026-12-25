@@ -54,6 +54,8 @@ if [ "$mode" = app ]; then
 
   # the sandbox lets the extension into one folder. it has to be ours and not the stock one.
   [ "$(right 'com\.apple\.security\.app-sandbox')" = true ] && ok "the extension is sandboxed" || bad "the extension lost its sandbox"
+  # it sends through our server, so it needs the network. a re-sign that drops this would leave a share that cannot send.
+  [ "$(right 'com\.apple\.security\.network\.client')" = true ] && ok "the extension may reach the network" || bad "the extension lost its network right"
   [ "$(right "$folder")" = 1 ] && [ "$(right "$folder.0")" = "/.local/share/$PROFILE_NAME/" ] && ok "its sandbox opens ~/.local/share/$PROFILE_NAME and nothing else" || bad "its sandbox opens $(right "$folder.0")"
   rights "$share" | grep -q '/\.local/share/hilltop/' && bad "its sandbox still opens the stock folder" || ok "its sandbox does not open the stock folder"
 
